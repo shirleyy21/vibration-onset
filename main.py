@@ -2,6 +2,8 @@ import bisect, json, math, os
 
 LG = math.log
 HW, HN = 6, 5
+KD = 1
+OFF = 3
 
 
 def med(a):
@@ -300,8 +302,18 @@ def classify(t, x, clean, actall):
         psd = max(sig, 1.4826 * med([abs(y - base) for y in Y[:k]]))
         end = med(Y[max(k, m - max(3, (m - k) // 6)):])
         g = (sse0 - rs[0]) / sig ** 2
+        on = onset_at(k)
+        if KD:
+            # the onset cannot precede the last baseline reading before the persistent departure
+            thr = base + KD * psd
+            f = m - 2
+            while f > 1 and med(Y[f - 1:f + 2]) > thr:
+                f -= 1
+            lb = [i for i in range(k, f) if Y[i] <= thr]
+            if lb:
+                on = min(max(on, B[lb[-1]][0][-1] - OFF), B[f][0][0])
         if end - base > max(LG(1.2), 3 * psd) and end - hi_level(k) > LG(1.1):
-            out.append((g - 4 + (1e6 if rs[0] < st[0] * 0.95 else -1e6), 'sustained_rise', onset_at(k)))
+            out.append((g - 4 + (1e6 if rs[0] < st[0] * 0.95 else -1e6), 'sustained_rise', on))
     if not out:
         return 'no_change', None
     out.sort(key=lambda z: -z[0])
