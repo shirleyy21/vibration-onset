@@ -68,10 +68,10 @@ def solve(t, v):
     for i in range(n):
         if low[i]:
             glow.discard(i)
-    actall = [i for i in range(n) if not low[i]]
+    actall = [i for i in range(n) if not low[i] or 0 < i < n - 1 and not low[i - 1] and not low[i + 1]]
     if len(actall) < 15 or t[actall[-1]] - t[actall[0]] < 14:
         return 'insufficient_data', None
-    clean = [i for i in actall if i not in glow and i not in ghigh]
+    clean = [i for i in actall if not low[i] and i not in glow and i not in ghigh]
     clean = drop_transients(t, x, low, clean)
     tail, isc = c_rule(t, x, low, actall, clean)
     if tail:
