@@ -1,4 +1,4 @@
-import json, math, os
+import bisect, json, math, os
 
 LG = math.log
 
@@ -59,8 +59,9 @@ def solve(t, v):
         elif x[i] > ref + LG(2) and all(x[i] - y > LG(1.8) for y in side):
             ghigh.add(i)
     # isolated lows count as active glitches; runs of lows are inactive
+    pos = {i: p for p, i in enumerate(act)}
     for i in list(glow):
-        p = act.index(i)
+        p = pos[i]
         if (p > 0 and act[p - 1] in glow) or (p + 1 < len(act) and act[p + 1] in glow):
             low[i] = True
     for i in range(n):
@@ -99,7 +100,7 @@ def drop_transients(t, x, low, clean):
         settled = med(later)
         sd = 1.4826 * med([abs(y - settled) for y in later]) + 0.03
         q = p
-        while q < len(clean) and t[clean[q]] < r + 10 and x[clean[q]] > settled + 2 * sd:
+        while q < len(clean) and t[clean[q]] < r + TRW and x[clean[q]] > settled + 2 * sd:
             drop.add(clean[q])
             q += 1
     return [i for i in clean if i not in drop]
@@ -197,13 +198,13 @@ def classify(t, x, clean, actall):
     N, Sy, Syy = m, P.y[m], P.yy[m]
     sse0 = Syy - Sy * Sy / N
     # allowed onset positions: split k means bins k.. are post
-    times = [t[i] for i in clean]
+    at = [t[i] for i in actall]
     ok = []
     for k in range(1, m):
         t_pre_last = B[k - 1][0][-1]
         t_post_first = B[k][0][0]
-        npre = sum(1 for z in actall if t[z] <= t_pre_last)
-        npost = sum(1 for z in actall if t[z] >= t_post_first)
+        npre = bisect.bisect_right(at, t_pre_last)
+        npost = len(at) - bisect.bisect_left(at, t_post_first)
         if npre >= 5 and npost >= 6 and t_pre_last - T0 >= 8 and t[actall[-1]] - t_post_first >= 11:
             ok.append(k)
     if not ok:
@@ -266,14 +267,14 @@ def classify(t, x, clean, actall):
             e = a + c1 + c2
             if bm > b0 and bp - b0 < 0.5 * (bm - b0) and ('spike' not in best or e < best['spike'][0]):
                 best['spike'] = (e, k, b0, bm, bp, j)
-    def hi_level(k):
-        # the highest sustained level before split k (rolling median over ~3 days)
+    def hi_level(k, a=0):
+        # the highest sustained level in bins [a, k) (rolling median over ~4 days)
         h = -1e9
-        for i in range(k):
+        for i in range(a, k):
             win = [Y[j] for j in range(i, k) if U[j] - U[i] <= 4 / sc]
             if len(win) >= 4:
                 h = max(h, med(win))
-        return h if h > -1e9 else max(Y[:k])
+        return h if h > -1e9 else max(Y[a:k])
 
     D = DBG
     D.clear()
@@ -288,7 +289,7 @@ def classify(t, x, clean, actall):
         rec = med(Y[j:]) - base
         g = (sse0 - best['spike'][0]) / sig ** 2
         D['spike'] = (T0 + U[k] * sc, elev, rec, g, psd, hi_level(k) - base)
-        if elev > max(LG(1.25), 3 * psd) and rec < 0.4 * elev and max(el) - hi_level(k) > LG(1.08):
+        if elev > max(LG(SPE), 3 * psd) and rec < REC * elev and max(el) - hi_level(k) > LG(1.08) and hi_level(m, j) - base < SPR * elev:
             out.append((g - 6, 'spike_recovery', onset_at(k)))
     st = best['step']
     k, r = st[1], st[4]
@@ -325,6 +326,10 @@ def classify(t, x, clean, actall):
 DBG = {}
 RAMP = 0.7
 QR = 0.95
+SPR = 0.7
+SPE = 1.3
+REC = 0.5
+TRW = 3
 
 
 def main():
