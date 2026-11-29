@@ -243,10 +243,10 @@ def classify(t, x, clean, actall):
             if j < m - 2 and e < RAMP * best['abr'][0] and e < best['step'][0]:
                 best['step'] = (e, k, bb, bb + cc, r)
         # hinges with several powers
-        for pw in (0.5, 1, 2, 3):
+        for pw in SHAPES:
             G = GG = GY = 0.0
             for i in range(k, m):
-                g = (U[i] - u0) ** pw
+                g = (U[i] - u0) ** pw if pw > 0 else LG(1 - (U[i] - u0) / pw)
                 G += g
                 GG += g * g
                 GY += g * Y[i]
@@ -329,6 +329,7 @@ REC = 0.5
 TRW = 3
 OKN = 6
 OKS = 10
+SHAPES = (-0.01, -0.02, -0.05, -0.1, 1, 2)
 
 
 def main():
