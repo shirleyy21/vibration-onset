@@ -103,7 +103,7 @@ def drop_transients(t, x, low, clean):
         settled = med(later)
         sd = 1.4826 * med([abs(y - settled) for y in later]) + 0.03
         q = p
-        while q < len(clean) and t[clean[q]] < r + TRW and x[clean[q]] > settled + 2 * sd:
+        while q < len(clean) and t[clean[q]] < r + 3 and x[clean[q]] > settled + 2 * sd:
             drop.add(clean[q])
             q += 1
     return [i for i in clean if i not in drop]
@@ -141,12 +141,9 @@ def c_rule(t, x, low, actall, clean):
 
 class Pre:
     def __init__(s, u, y):
-        s.u = u
-        z = [0.0]
-        s.c, s.y, s.yy, s.t, s.tt, s.ty, s.t3, s.t4, s.tty = ([0.0] for _ in range(9))
+        s.c, s.y, s.yy, s.t, s.tt, s.ty = ([0.0] for _ in range(6))
         for a, b in zip(u, y):
-            for arr, val in ((s.c, 1), (s.y, b), (s.yy, b * b), (s.t, a), (s.tt, a * a), (s.ty, a * b),
-                             (s.t3, a ** 3), (s.t4, a ** 4), (s.tty, a * a * b)):
+            for arr, val in ((s.c, 1), (s.y, b), (s.yy, b * b), (s.t, a), (s.tt, a * a), (s.ty, a * b)):
                 arr.append(arr[-1] + val)
 
     def r(s, arr, i, j):
@@ -203,21 +200,17 @@ def classify(t, x, clean, actall):
         t_post_first = B[k][0][0]
         npre = bisect.bisect_right(at, t_pre_last)
         npost = len(at) - bisect.bisect_left(at, t_post_first)
-        if npre >= OKN and npost >= OKN + 1 and t_pre_last - T0 >= OKS and t[actall[-1]] - t_post_first >= OKS + 3:
+        if npre >= 6 and npost >= 7 and t_pre_last - T0 >= 10 and t[actall[-1]] - t_post_first >= 13:
             ok.append(k)
     if not ok:
         return 'no_change', None
 
-    def onset_at(k, u0=None):
-        if u0 is not None:
-            tt = T0 + u0 * sc
-            return min(max(tt, B[k - 1][0][-1]), B[k][0][0]) if k > 0 else tt
+    def onset_at(k):
         return (B[k - 1][0][-1] + B[k][0][0]) / 2
 
     best = {}
     R = [0, 0.5, 1, 2, 3, 5, 8, 12]
     for k in ok:
-        u0 = (U[k - 1] + U[k]) / 2
         a, b0 = P.sse(0, k)
         c, b1 = P.sse(k, m)
         if 'abr' not in best or a + c < best['abr'][0]:
@@ -241,10 +234,10 @@ def classify(t, x, clean, actall):
             GG = s2 / rr / rr + n2
             GY = sy1 / rr + P.r(P.y, j, m)
             e, bb, cc = lsq(N, Sy, Syy, G, GG, GY)
-            if j < m - 2 and e < RAMP * best['abr'][0] and e < best['step'][0]:
+            if j < m - 2 and e < 0.7 * best['abr'][0] and e < best['step'][0]:
                 best['step'] = (e, k, bb, bb + cc, r)
         # hinges with several powers
-        for pw in SHAPES:
+        for pw in (-0.01, -0.02, -0.05, -0.1, 1, 2):
             G = GG = GY = 0.0
             for i in range(k, m):
                 g = (U[i] - u0) ** pw if pw > 0 else LG(1 - (U[i] - u0) / pw)
@@ -264,7 +257,8 @@ def classify(t, x, clean, actall):
                 continue
             e = a + c1 + c2
             if bm > b0 and bp - b0 < 0.5 * (bm - b0) and ('spike' not in best or e < best['spike'][0]):
-                best['spike'] = (e, k, b0, bm, bp, j)
+                best['spike'] = (e, k, j)
+
     def hi_level(k, a=0):
         # the highest sustained level in bins [a, k) (rolling median over ~4 days)
         h = -1e9
@@ -274,20 +268,16 @@ def classify(t, x, clean, actall):
                 h = max(h, med(win))
         return h if h > -1e9 else max(Y[a:k])
 
-    D = DBG
-    D.clear()
-    D['sig'] = sig
     out = []
     if 'spike' in best:
-        _, k, _, _, _, j = best['spike']
+        _, k, j = best['spike']
         base = med(Y[:k])
         psd = max(sig, 1.4826 * med([abs(y - base) for y in Y[:k]]))
         el = [med(Y[i:min(j, i + 3)]) for i in range(k, j)]
         elev = max(el) - base
         rec = med(Y[j:]) - base
         g = (sse0 - best['spike'][0]) / sig ** 2
-        D['spike'] = (T0 + U[k] * sc, elev, rec, g, psd, hi_level(k) - base)
-        if elev > max(LG(SPE), 3 * psd) and rec < REC * elev and max(el) - hi_level(k) > LG(1.08) and hi_level(m, j) - base < SPR * elev:
+        if elev > max(LG(1.3), 3 * psd) and rec < 0.5 * elev and max(el) - hi_level(k) > LG(1.08) and hi_level(m, j) - base < 0.7 * elev:
             out.append((g - 6, 'spike_recovery', onset_at(k)))
     st = best['step']
     k, r = st[1], st[4]
@@ -299,7 +289,6 @@ def classify(t, x, clean, actall):
     end = med(Y[max(k, m - max(3, (m - k) // 4)):])
     hi = hi_level(k)
     g = (sse0 - st[0]) / sig ** 2
-    D['step'] = (onset_at(k), lvl - base, end - base, g, psd, hi - base, r)
     if lvl - base > max(LG(1.18), 3 * psd) and end - base > 0.6 * (lvl - base) and lvl - hi > LG(1.06):
         out.append((g - 4, 'step_stable', onset_at(k)))
     if 'rise' in best:
@@ -309,28 +298,14 @@ def classify(t, x, clean, actall):
         psd = max(sig, 1.4826 * med([abs(y - base) for y in Y[:k]]))
         end = med(Y[max(k, m - max(3, (m - k) // 6)):])
         g = (sse0 - rs[0]) / sig ** 2
-        D['rise'] = (onset_at(k), end - base, g, psd, hi_level(k) - base, rs[4])
         if end - base > max(LG(1.2), 3 * psd) and end - hi_level(k) > LG(1.1):
-            out.append((g - 4 + (1e6 if rs[0] < st[0] * QR else -1e6), 'sustained_rise', onset_at(k)))
-    D['out'] = out
+            out.append((g - 4 + (1e6 if rs[0] < st[0] * 0.95 else -1e6), 'sustained_rise', onset_at(k)))
     if not out:
         return 'no_change', None
     out.sort(key=lambda z: -z[0])
     if out[0][0] < 10:
         return 'no_change', None
     return out[0][1], out[0][2]
-
-
-DBG = {}
-RAMP = 0.7
-QR = 0.95
-SPR = 0.7
-SPE = 1.3
-REC = 0.5
-TRW = 3
-OKN = 6
-OKS = 10
-SHAPES = (-0.01, -0.02, -0.05, -0.1, 1, 2)
 
 
 def main():
