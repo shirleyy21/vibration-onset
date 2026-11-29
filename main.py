@@ -30,7 +30,7 @@ def find_low(t, x):
         H = [i for i in range(n) if x[i] >= cut]
         lo = med([x[i] for i in S])
         hq = quant([x[i] for i in H], 0.1)
-        if hq - lo < LG(2.5):
+        if hq - lo < LG(2.5) or (lo > LG(0.3) and hq - lo < LG(20)):
             continue
         first_h = t[H[0]]
         if all(t[i] < first_h for i in S) and hq - lo < LG(8) and not (lo < LG(0.25) and hq - lo > LG(3)):
@@ -173,7 +173,7 @@ def lsq(N, Sy, Syy, G, GG, GY):
 def classify(t, x, clean, actall):
     T0 = t[clean[0]]
     span = t[clean[-1]] - T0
-    w = max(0.5, span / 700)
+    w = max(0.5, span / 300)
     bins = []
     for i in clean:
         k = int((t[i] - T0) / w)
@@ -240,24 +240,17 @@ def classify(t, x, clean, actall):
             e, bb, cc = lsq(N, Sy, Syy, G, GG, GY)
             if j < m - 2 and e < best['step'][0]:
                 best['step'] = (e, k, bb, bb + cc, r)
-        # hinge p=1
-        nc = m - k
-        St, Stt, Sty = P.r(P.t, k, m), P.r(P.tt, k, m), P.r(P.ty, k, m)
-        Syp = P.r(P.y, k, m)
-        G = St - u0 * nc
-        GG = Stt - 2 * u0 * St + u0 * u0 * nc
-        GY = Sty - u0 * Syp
-        e, bb, cc = lsq(N, Sy, Syy, G, GG, GY)
-        if cc > 0 and ('rise' not in best or e < best['rise'][0]):
-            best['rise'] = (e, k, bb, cc, 1)
-        # hinge p=2
-        S3, S4, Stty = P.r(P.t3, k, m), P.r(P.t4, k, m), P.r(P.tty, k, m)
-        G2 = GG
-        GG2 = S4 - 4 * u0 * S3 + 6 * u0 * u0 * Stt - 4 * u0 ** 3 * St + u0 ** 4 * nc
-        GY2 = Stty - 2 * u0 * Sty + u0 * u0 * Syp
-        e, bb, cc = lsq(N, Sy, Syy, G2, GG2, GY2)
-        if cc > 0 and e < best['rise'][0] if 'rise' in best else cc > 0:
-            best['rise'] = (e, k, bb, cc, 2)
+        # hinges with several powers
+        for pw in (0.5, 1, 2, 3):
+            G = GG = GY = 0.0
+            for i in range(k, m):
+                g = (U[i] - u0) ** pw
+                G += g
+                GG += g * g
+                GY += g * Y[i]
+            e, bb, cc = lsq(N, Sy, Syy, G, GG, GY)
+            if cc > 0 and ('rise' not in best or e < best['rise'][0]):
+                best['rise'] = (e, k, bb, cc, pw)
         # spike: pre, elevated [k, j), post
         for j in range(k + 2, m):
             if U[j] - U[k] > 40 / sc:
@@ -269,31 +262,63 @@ def classify(t, x, clean, actall):
             e = a + c1 + c2
             if bm > b0 and bp - b0 < 0.5 * (bm - b0) and ('spike' not in best or e < best['spike'][0]):
                 best['spike'] = (e, k, b0, bm, bp, j)
-    st = best['step']
-    k = st[1]
-    pre = Y[:k]
-    base = med(pre)
-    psd = max(sig, 1.4826 * med([abs(y - base) for y in pre]))
-    end = med(Y[max(k, m - max(3, (m - k) // 4)):])
-    peak = max(med(Y[i:i + 3]) for i in range(k, m - 2)) if m - k >= 3 else end
-    feats = dict(base=base, psd=psd, sig=sig, end=end, peak=peak)
-    gain = {key: (sse0 - val[0]) / (sig * sig) for key, val in best.items()}
-    # no change: small elevation
-    rise_amt = max(peak, end) - base
-    if rise_amt < max(LG(1.15), 3 * psd):
-        return 'no_change', None
+    def hi_level(k):
+        # the highest sustained level before split k (rolling median over ~3 days)
+        h = -1e9
+        for i in range(k):
+            win = [Y[j] for j in range(i, k) if U[j] - U[i] <= 4 / sc]
+            if len(win) >= 4:
+                h = max(h, med(win))
+        return h if h > -1e9 else max(Y[:k])
+
+    D = DBG
+    D.clear()
+    D['sig'] = sig
+    out = []
     if 'spike' in best:
-        sp = best['spike']
-        if gain['spike'] > gain['step'] + 2 and (sp[3] - sp[2]) > max(LG(1.2), 3 * psd) and sp[4] - sp[2] < 0.4 * (sp[3] - sp[2]):
-            return 'spike_recovery', onset_at(sp[1])
-    if end - base < 0.5 * rise_amt:
-        if 'spike' in best:
-            return 'spike_recovery', onset_at(best['spike'][1])
+        _, k, _, _, _, j = best['spike']
+        base = med(Y[:k])
+        psd = max(sig, 1.4826 * med([abs(y - base) for y in Y[:k]]))
+        el = [med(Y[i:min(j, i + 3)]) for i in range(k, j)]
+        elev = max(el) - base
+        rec = med(Y[j:]) - base
+        g = (sse0 - best['spike'][0]) / sig ** 2
+        D['spike'] = (T0 + U[k] * sc, elev, rec, g, psd, hi_level(k) - base)
+        if elev > max(LG(1.25), 3 * psd) and rec < 0.4 * elev and max(el) - hi_level(k) > LG(1.08):
+            out.append((g - 6, 'spike_recovery', onset_at(k)))
+    st = best['step']
+    k, r = st[1], st[4]
+    base = med(Y[:k])
+    psd = max(sig, 1.4826 * med([abs(y - base) for y in Y[:k]]))
+    tr = T0 + U[k] * sc + r
+    post = [Y[i] for i in range(k, m) if T0 + U[i] * sc >= tr]
+    lvl = med(post) if post else Y[-1]
+    end = med(Y[max(k, m - max(3, (m - k) // 4)):])
+    hi = hi_level(k)
+    g = (sse0 - st[0]) / sig ** 2
+    D['step'] = (onset_at(k), lvl - base, end - base, g, psd, hi - base, r)
+    if lvl - base > max(LG(1.18), 3 * psd) and end - base > 0.6 * (lvl - base) and lvl - hi > LG(1.06):
+        out.append((g - 4, 'step_stable', onset_at(k)))
+    if 'rise' in best:
+        rs = best['rise']
+        k = rs[1]
+        base = med(Y[:k])
+        psd = max(sig, 1.4826 * med([abs(y - base) for y in Y[:k]]))
+        end = med(Y[max(k, m - max(3, (m - k) // 6)):])
+        g = (sse0 - rs[0]) / sig ** 2
+        D['rise'] = (onset_at(k), end - base, g, psd, hi_level(k) - base, rs[4])
+        if end - base > max(LG(1.2), 3 * psd) and end - hi_level(k) > LG(1.1):
+            out.append((g - 4 + (2 if rs[0] < st[0] * 0.85 else -8), 'sustained_rise', onset_at(k)))
+    D['out'] = out
+    if not out:
         return 'no_change', None
-    if 'rise' in best and best['rise'][0] < st[0] * 0.9:
-        rk = best['rise'][1]
-        return 'sustained_rise', onset_at(rk)
-    return 'step_stable', onset_at(k)
+    out.sort(key=lambda z: -z[0])
+    if out[0][0] < 10:
+        return 'no_change', None
+    return out[0][1], out[0][2]
+
+
+DBG = {}
 
 
 def main():
