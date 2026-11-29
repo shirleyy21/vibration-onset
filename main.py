@@ -130,7 +130,7 @@ def c_rule(t, x, low, actall, clean):
             continue
         # a restart transient (after floor readings or a long silence) decays instead of rising
         gaps = sorted(t[clean[i + 1]] - t[clean[i]] for i in range(len(clean) - 1))
-        if (any(low[i] for i in range(lastpre + 1, first)) or t[first] - t[lastpre] > max(3, 5 * gaps[len(gaps) // 2])) and x[tl[-1]] < x[tl[0]] + 0.05:
+        if (any(low[i] for i in range(lastpre + 1, first)) or t[first] - t[lastpre] > max(5, 8 * gaps[len(gaps) // 2])) and x[tl[-1]] < x[tl[0]] + 0.05:
             return k, 0
         # a return to an earlier high regime does not count
         lev = ref + 0.75 * (med([x[i] for i in tl]) - ref)
