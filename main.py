@@ -1,6 +1,7 @@
 import bisect, json, math, os
 
 LG = math.log
+HW, HN = 6, 5
 
 
 def med(a):
@@ -264,8 +265,8 @@ def classify(t, x, clean, actall):
         # the highest sustained level in bins [a, k) (rolling median over ~4 days)
         h = -1e9
         for i in range(a, k):
-            win = [Y[j] for j in range(i, k) if U[j] - U[i] <= 4 / sc]
-            if len(win) >= 4:
+            win = [Y[j] for j in range(i, k) if U[j] - U[i] <= HW / sc]
+            if len(win) >= HN:
                 h = max(h, med(win))
         return h if h > -1e9 else max(Y[a:k])
 
