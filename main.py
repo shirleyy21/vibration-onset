@@ -72,11 +72,13 @@ def solve(t, v):
         return 'insufficient_data', None
     clean = [i for i in actall if i not in glow and i not in ghigh]
     clean = drop_transients(t, x, low, clean)
-    tail = c_rule(t, x, actall, clean)
+    tail, isc = c_rule(t, x, low, actall, clean)
     if tail:
         clean = clean[:-tail]
     lab, on = classify(t, x, clean, actall)
-    if tail and lab == 'no_change':
+    if isc == 3 and lab == 'spike_recovery':
+        return 'no_change', None  # the elevated level recurs at the end: an operating level
+    if isc == 1 and lab == 'no_change':
         return 'insufficient_data', None
     return lab, on
 
@@ -106,10 +108,10 @@ def drop_transients(t, x, low, clean):
     return [i for i in clean if i not in drop]
 
 
-def c_rule(t, x, actall, clean):
-    """Rule C: a clear upward departure in only the last 2..5 clean readings, within 7 days. Returns its length."""
+def c_rule(t, x, low, actall, clean):
+    """An upward departure in only the last 2..5 clean readings within 7 days: (its length, 1 rule C / 2 restart transient / 3 earlier level)."""
     if len(clean) < 12:
-        return 0
+        return 0, 0
     for k in range(5, 1, -1):
         tl = clean[-k:]
         pre = clean[:-k]
@@ -125,20 +127,15 @@ def c_rule(t, x, actall, clean):
         lastpre = max(i for i in actall if t[i] < t[first])
         if t[actall[-1]] - (t[lastpre] + t[first]) / 2 >= 7:
             continue
+        # a restart transient (after floor readings or a long silence) decays instead of rising
+        gaps = sorted(t[clean[i + 1]] - t[clean[i]] for i in range(len(clean) - 1))
+        if (any(low[i] for i in range(lastpre + 1, first)) or t[first] - t[lastpre] > max(3, 5 * gaps[len(gaps) // 2])) and x[tl[-1]] < x[tl[0]] + 0.05:
+            return k, 0
         # a return to an earlier high regime does not count
-        lev = min(x[i] for i in tl)
-        hist = [x[i] for i in pre]
-        run = 0
-        seen = False
-        for y in hist:
-            run = run + 1 if y >= lev - 0.05 else 0
-            if run >= 3:
-                seen = True
-                break
-        if seen:
-            return 0
-        return k
-    return 0
+        lev = ref + 0.75 * (med([x[i] for i in tl]) - ref)
+        seen = any(med([x[i] for i in pre[j:j + 3]]) >= lev for j in range(len(pre) - 2))
+        return k, 3 if seen else 1
+    return 0, 0
 
 
 class Pre:
