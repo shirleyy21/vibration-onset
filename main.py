@@ -23,14 +23,14 @@ def find_low(t, x):
     best, thr = 0.0, None
     for k in range(n - 1):
         g = s[k + 1] - s[k]
-        if g < LG(1.45) or g <= best or n - k - 1 < 4:
+        if g < LG(1.45) or g <= best or n - k - 1 < 2:
             continue
         cut = (s[k] + s[k + 1]) / 2
         S = [i for i in range(n) if x[i] < cut]
         H = [i for i in range(n) if x[i] >= cut]
         lo = med([x[i] for i in S])
         hq = quant([x[i] for i in H], 0.1)
-        if hq - lo < LG(2.5) or (lo > LG(0.3) and hq - lo < LG(20)):
+        if hq - lo < LG(2.5) or (lo > LG(0.3) and hq - lo < LG(20)) or (len(H) < 4 and (lo > LG(0.3) or hq - lo < LG(5))):
             continue
         first_h = t[H[0]]
         if all(t[i] < first_h for i in S) and hq - lo < LG(8) and not (lo < LG(0.25) and hq - lo > LG(3)):
@@ -205,7 +205,7 @@ def classify(t, x, clean, actall):
         t_post_first = B[k][0][0]
         npre = bisect.bisect_right(at, t_pre_last)
         npost = len(at) - bisect.bisect_left(at, t_post_first)
-        if npre >= 5 and npost >= 6 and t_pre_last - T0 >= 8 and t[actall[-1]] - t_post_first >= 11:
+        if npre >= OKN and npost >= OKN + 1 and t_pre_last - T0 >= OKS and t[actall[-1]] - t_post_first >= OKS + 3:
             ok.append(k)
     if not ok:
         return 'no_change', None
@@ -330,6 +330,8 @@ SPR = 0.7
 SPE = 1.3
 REC = 0.5
 TRW = 3
+OKN = 6
+OKS = 10
 
 
 def main():
