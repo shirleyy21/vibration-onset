@@ -8,7 +8,7 @@ SPE = 1.35
 SPG = 100
 TS = 5
 RAMP = 0.9
-QR = 0.95
+QR = 0.98
 
 
 def med(a):
