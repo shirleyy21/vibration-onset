@@ -4,6 +4,8 @@ LG = math.log
 HW, HN = 6, 5
 KD = 1
 OFF = 3
+SPE = 1.35
+SPG = 100
 
 
 def med(a):
@@ -281,7 +283,7 @@ def classify(t, x, clean, actall):
         elev = max(el) - base
         rec = med(Y[j:]) - base
         g = (sse0 - best['spike'][0]) / sig ** 2
-        if elev > max(LG(1.3), 3 * psd) and rec < 0.5 * elev and max(el) - hi_level(k) > LG(1.08) and hi_level(m, j) - base < 0.7 * elev:
+        if g > SPG and elev > max(LG(SPE), 3 * psd) and rec < 0.5 * elev and max(el) - hi_level(k) > LG(1.08) and hi_level(m, j) - base < 0.7 * elev:
             out.append((g - 6, 'spike_recovery', onset_at(k)))
     st = best['step']
     k, r = st[1], st[4]
