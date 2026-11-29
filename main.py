@@ -7,6 +7,8 @@ OFF = 3
 SPE = 1.35
 SPG = 100
 TS = 5
+RAMP = 0.9
+QR = 0.95
 
 
 def med(a):
@@ -246,7 +248,7 @@ def classify(t, x, clean, actall):
             GG = s2 / rr / rr + n2
             GY = sy1 / rr + P.r(P.y, j, m)
             e, bb, cc = lsq(N, Sy, Syy, G, GG, GY)
-            if j < m - 2 and e < 0.7 * best['abr'][0] and e < best['step'][0]:
+            if j < m - 2 and e < RAMP * best['abr'][0] and e < best['step'][0]:
                 best['step'] = (e, k, bb, bb + cc, r)
         # hinges with several powers
         for pw in (-0.01, -0.02, -0.05, -0.1, 1, 2):
@@ -321,7 +323,7 @@ def classify(t, x, clean, actall):
             if lb:
                 on = min(max(on, B[lb[-1]][0][-1] - OFF), B[f][0][0])
         if end - base > max(LG(1.2), 3 * psd) and end - hi_level(k) > LG(1.1):
-            out.append((g - 4 + (1e6 if rs[0] < st[0] * 0.95 else -1e6), 'sustained_rise', on))
+            out.append((g - 4 + (1e6 if rs[0] < st[0] * QR else -1e6), 'sustained_rise', on))
     if not out:
         return 'no_change', None
     out.sort(key=lambda z: -z[0])
