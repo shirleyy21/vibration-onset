@@ -188,7 +188,8 @@ def classify(t, x, clean, actall):
     rm = [med(Y[max(0, i - 3):i + 4]) for i in range(m)]
     res = [Y[i] - rm[i] for i in range(m)]
     sig = max(0.01, 1.4826 * med([abs(r) for r in res]))
-    Y = [rm[i] + max(-3 * sig, min(3 * sig, res[i])) for i in range(m)]
+    big = [abs(r) > 3 * sig for r in res]
+    Y = [rm[i] + max(-3 * sig, min(3 * sig, res[i])) if big[i] and not any(big[j] and res[j] * res[i] > 0 for j in (i - 1, i + 1) if 0 <= j < m) else Y[i] for i in range(m)]
     P = Pre(U, Y)
     N, Sy, Syy = m, P.y[m], P.yy[m]
     sse0 = Syy - Sy * Sy / N
