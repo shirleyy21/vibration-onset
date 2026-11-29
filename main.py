@@ -221,8 +221,12 @@ def classify(t, x, clean, actall):
         u0 = (U[k - 1] + U[k]) / 2
         a, b0 = P.sse(0, k)
         c, b1 = P.sse(k, m)
-        if 'step' not in best or a + c < best['step'][0]:
-            best['step'] = (a + c, k, b0, b1, 0)
+        if 'abr' not in best or a + c < best['abr'][0]:
+            best['abr'] = (a + c, k, b0, b1, 0)
+    best['step'] = best['abr']
+    for k in ok:
+        u0 = (U[k - 1] + U[k]) / 2
+        a, b0 = P.sse(0, k)
         # ramps
         for r in R[1:]:
             rr = r / sc
@@ -238,7 +242,7 @@ def classify(t, x, clean, actall):
             GG = s2 / rr / rr + n2
             GY = sy1 / rr + P.r(P.y, j, m)
             e, bb, cc = lsq(N, Sy, Syy, G, GG, GY)
-            if j < m - 2 and e < best['step'][0]:
+            if j < m - 2 and e < RAMP * best['abr'][0] and e < best['step'][0]:
                 best['step'] = (e, k, bb, bb + cc, r)
         # hinges with several powers
         for pw in (0.5, 1, 2, 3):
@@ -308,7 +312,7 @@ def classify(t, x, clean, actall):
         g = (sse0 - rs[0]) / sig ** 2
         D['rise'] = (onset_at(k), end - base, g, psd, hi_level(k) - base, rs[4])
         if end - base > max(LG(1.2), 3 * psd) and end - hi_level(k) > LG(1.1):
-            out.append((g - 4 + (2 if rs[0] < st[0] * 0.85 else -8), 'sustained_rise', onset_at(k)))
+            out.append((g - 4 + (1e6 if rs[0] < st[0] * QR else -1e6), 'sustained_rise', onset_at(k)))
     D['out'] = out
     if not out:
         return 'no_change', None
@@ -319,6 +323,8 @@ def classify(t, x, clean, actall):
 
 
 DBG = {}
+RAMP = 0.7
+QR = 0.95
 
 
 def main():
