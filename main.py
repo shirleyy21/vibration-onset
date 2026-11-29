@@ -6,6 +6,7 @@ KD = 1
 OFF = 3
 SPE = 1.35
 SPG = 100
+TS = 5
 
 
 def med(a):
@@ -103,14 +104,19 @@ def drop_transients(t, x, low, clean):
             continue
         r = t[j]
         later = [x[k] for k in clean[bisect.bisect_right(ct, r + 3):bisect.bisect_right(ct, r + 12)]]
-        if len(later) < 3:
+        endt = len(later) < 3
+        if endt and ct[-1] > r + 12:
             continue
+        if endt:
+            later = [x[k] for k in clean[max(0, p - 6):p]]  # near the end: compare with the level before
         settled = med(later)
         sd = 1.4826 * med([abs(y - settled) for y in later]) + 0.03
         q = p
         while q < len(clean) and t[clean[q]] < r + 3 and x[clean[q]] > settled + 2 * sd:
-            drop.add(clean[q])
             q += 1
+        back = q < len(clean) and x[clean[q]] <= settled + 2 * sd
+        if q > p and (not endt or back or x[clean[q - 1]] < x[clean[p]] - 0.05):
+            drop.update(clean[p:q])
     return [i for i in clean if i not in drop]
 
 
@@ -135,7 +141,7 @@ def c_rule(t, x, low, actall, clean):
             continue
         # a restart transient (after floor readings or a long silence) decays instead of rising
         gaps = sorted(t[clean[i + 1]] - t[clean[i]] for i in range(len(clean) - 1))
-        if (any(low[i] for i in range(lastpre + 1, first)) or t[first] - t[lastpre] > max(5, 8 * gaps[len(gaps) // 2])) and x[tl[-1]] < x[tl[0]] + 0.05:
+        if (any(low[i] for i in range(pre[-1] + 1, first)) or t[first] - t[pre[-1]] > max(TS, 8 * gaps[len(gaps) // 2])) and x[tl[-1]] < x[tl[0]] + 0.05:
             return k, 0
         # a return to an earlier high regime does not count
         lev = ref + 0.75 * (med([x[i] for i in tl]) - ref)
