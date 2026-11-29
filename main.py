@@ -89,6 +89,7 @@ def drop_transients(t, x, low, clean):
         return clean
     ivs = sorted(t[clean[i + 1]] - t[clean[i]] for i in range(len(clean) - 1))
     mi = ivs[len(ivs) // 2]
+    ct = [t[i] for i in clean]
     drop = set()
     for p in range(1, len(clean)):
         i, j = clean[p - 1], clean[p]
@@ -96,7 +97,7 @@ def drop_transients(t, x, low, clean):
         if not ((floors and t[j] - t[i] > 0.4) or t[j] - t[i] > max(3, 5 * mi)):
             continue
         r = t[j]
-        later = [x[k] for k in clean[p:] if r + 3 < t[k] <= r + 12]
+        later = [x[k] for k in clean[bisect.bisect_right(ct, r + 3):bisect.bisect_right(ct, r + 12)]]
         if len(later) < 3:
             continue
         settled = med(later)
